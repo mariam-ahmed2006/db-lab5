@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{{ page_title }} | Library</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='library_style.css') }}">
+</head>
+<body>
+<main class="main-content">
+    <header class="form-header">
+        <a href="{{ url_for('library_index') }}">Library</a>
+        <a href="{{ url_for('todos') }}">My to-dos</a>
+        <span>{{ session['name'] }}</span>
+        <form method="POST" action="{{ url_for('logout') }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <button class="btn" type="submit">Log out</button>
+        </form>
+    </header>
+    {% include "lab4_links.html" %}
+    <section class="page-heading"><h1>{{ page_title }}</h1></section>
+    {% block content %}{% endblock %}
+</main>
+</body>
+</html>

@@ -1,0 +1,268 @@
+-- Lab 5 - Problem 1
+-- Database: lab4_2304242
+
+-- Q1.1 Scalar subquery
+-- (a) Employees who earn more than the average salary of the company
+SELECT fname, lname, salary
+FROM EMPLOYEE
+WHERE salary > (SELECT AVG(salary) FROM EMPLOYEE)
+ORDER BY salary DESC, ssn;
+
+-- (b) Employee(s) who earn the highest salary (without ORDER BY and LIMIT)
+SELECT ssn, fname, lname, salary
+FROM EMPLOYEE
+WHERE salary = (SELECT MAX(salary) FROM EMPLOYEE);
+
+
+-- Q1.2 EXISTS, NOT EXISTS
+-- (a) Employees who work on at least one project
+SELECT e.ssn, e.fname, e.lname
+FROM EMPLOYEE e
+WHERE EXISTS (
+    SELECT * FROM WORKS_ON w WHERE w.essn = e.ssn
+)
+ORDER BY e.ssn;
+
+-- (b) Employees who work on no project
+SELECT e.ssn, e.fname, e.lname
+FROM EMPLOYEE e
+WHERE NOT EXISTS (
+    SELECT * FROM WORKS_ON w WHERE w.essn = e.ssn
+)
+ORDER BY e.ssn;
+
+-- (c) Employees that have at least one dependent
+SELECT e.ssn, e.fname, e.lname
+FROM EMPLOYEE e
+WHERE EXISTS (
+    SELECT * FROM DEPENDENT d WHERE d.essn = e.ssn
+)
+ORDER BY e.ssn;
+
+-- (d) Employees that have no dependent
+SELECT e.ssn, e.fname, e.lname
+FROM EMPLOYEE e
+WHERE NOT EXISTS (
+    SELECT * FROM DEPENDENT d WHERE d.essn = e.ssn
+)
+ORDER BY e.ssn;
+
+-- (e) Employees who are not the supervisor of anyone
+SELECT e.ssn, e.fname, e.lname
+FROM EMPLOYEE e
+WHERE NOT EXISTS (
+    SELECT * FROM EMPLOYEE s WHERE s.super_ssn = e.ssn
+)
+ORDER BY e.ssn;
+
+-- (f) Departments that control no project
+SELECT d.Dnumber, d.Dname
+FROM DEPARTMENT d
+WHERE NOT EXISTS (
+    SELECT * FROM PROJECT p WHERE p.Dno = d.Dnumber
+)
+ORDER BY d.Dnumber;
+
+
+-- Q1.3 ANY, ALL
+-- (a) Employees who earn more than every employee of department 4
+SELECT ssn, fname, lname, salary
+FROM EMPLOYEE
+WHERE salary > ALL (
+    SELECT salary FROM EMPLOYEE WHERE Dno = 4
+)
+ORDER BY salary DESC, ssn;
+
+-- (b) Employees who earn more than at least one employee of department 1
+SELECT ssn, fname, lname, salary
+FROM EMPLOYEE
+WHERE salary > ANY (
+    SELECT salary FROM EMPLOYEE WHERE Dno = 1
+)
+ORDER BY salary DESC, ssn;
+
+-- (c) Rewrite (a) with MAX instead of ALL
+SELECT ssn, fname, lname, salary
+FROM EMPLOYEE
+WHERE salary > (
+    SELECT MAX(salary) FROM EMPLOYEE WHERE Dno = 4
+)
+ORDER BY salary DESC, ssn;
+
+
+-- Q1.4 Correlated subquery
+-- (a) Employees who earn more than the average salary of their own department
+SELECT e.ssn, e.fname, e.lname, e.Dno, e.salary
+FROM EMPLOYEE e
+WHERE e.salary > (
+    SELECT AVG(x.salary)
+    FROM EMPLOYEE x
+    WHERE x.Dno = e.Dno
+)
+ORDER BY e.Dno, e.ssn;
+
+-- (b) Every employee with his/her salary and department average salary in the same row
+SELECT
+    e.ssn,
+    e.fname,
+    e.lname,
+    e.Dno,
+    e.salary,
+    ROUND((
+        SELECT AVG(x.salary)
+        FROM EMPLOYEE x
+        WHERE x.Dno = e.Dno
+    ), 2) AS dept_avg_salary
+FROM EMPLOYEE e
+ORDER BY e.ssn;
+
+-- A non-correlated subquery runs once independently and passes its result to the outer query, whereas a correlated subquery references a column from the outer query and is re-evaluated once for each candidate row of the outer query.
+
+
+-- Q1.5 Subquery in FROM and HAVING
+-- (a) Highest average salary of a department (derived table + MAX)
+SELECT ROUND(MAX(t.avg_sal), 2) AS highest_dept_avg_salary
+FROM (
+    SELECT Dno, AVG(salary) AS avg_sal
+    FROM EMPLOYEE
+    GROUP BY Dno
+) t;
+
+-- (b) Departments whose average salary is higher than the company average salary
+SELECT d.Dnumber, d.Dname, ROUND(AVG(e.salary), 2) AS dept_avg_salary
+FROM DEPARTMENT d
+JOIN EMPLOYEE e ON e.Dno = d.Dnumber
+GROUP BY d.Dnumber, d.Dname
+HAVING AVG(e.salary) > (SELECT AVG(salary) FROM EMPLOYEE)
+ORDER BY d.Dnumber;
+
+
+-- Q1.6 Division (employees who work on all projects of department 1, which has >= 2 projects)
+SELECT e.ssn, e.fname, e.lname
+FROM EMPLOYEE e
+WHERE EXISTS (
+    SELECT * FROM PROJECT p WHERE p.Dno = 1
+)
+AND NOT EXISTS (
+    SELECT *
+    FROM PROJECT p
+    WHERE p.Dno = 1
+      AND NOT EXISTS (
+          SELECT *
+          FROM WORKS_ON w
+          WHERE w.essn = e.ssn AND w.Pno = p.Pnumber
+      )
+)
+ORDER BY e.ssn;
+
+
+-- Q1.7 UNION
+-- (a) Employee last names and dependent names, each once
+SELECT lname AS name FROM EMPLOYEE
+UNION
+SELECT dependent_name AS name FROM DEPENDENT
+ORDER BY name;
+
+-- (b) Same list with UNION ALL
+SELECT lname AS name FROM EMPLOYEE
+UNION ALL
+SELECT dependent_name AS name FROM DEPENDENT
+ORDER BY name;
+
+-- UNION removes duplicate names across the two result sets (such as 'Omar' and 'Ali'), whereas UNION ALL keeps all rows including duplicates.
+
+-- (c) Add second column person_type ('Employee' or 'Dependent')
+SELECT lname AS name, 'Employee' AS person_type FROM EMPLOYEE
+UNION ALL
+SELECT dependent_name AS name, 'Dependent' AS person_type FROM DEPENDENT
+ORDER BY name, person_type;
+
+
+-- Q1.8 INTERSECT, EXCEPT
+-- (a) Department numbers that have employees and also projects
+SELECT Dno FROM EMPLOYEE
+INTERSECT
+SELECT Dno FROM PROJECT
+ORDER BY Dno;
+
+-- (b) Department numbers that have employees but no project
+SELECT Dno FROM EMPLOYEE
+EXCEPT
+SELECT Dno FROM PROJECT
+ORDER BY Dno;
+
+-- (c) Rewrite (b) without EXCEPT (using NOT EXISTS)
+SELECT DISTINCT e.Dno
+FROM EMPLOYEE e
+WHERE NOT EXISTS (
+    SELECT * FROM PROJECT p WHERE p.Dno = e.Dno
+)
+ORDER BY e.Dno;
+
+
+-- Q1.9 CASE
+-- (a) Every employee with salary level ('Low' < 3000, 'Medium' 3000..6000, 'High' > 6000)
+SELECT
+    ssn,
+    fname,
+    lname,
+    salary,
+    CASE
+        WHEN salary < 3000 THEN 'Low'
+        WHEN salary <= 6000 THEN 'Medium'
+        ELSE 'High'
+    END AS salary_level
+FROM EMPLOYEE
+ORDER BY ssn;
+
+-- (b) Number of employees of each level
+SELECT
+    CASE
+        WHEN salary < 3000 THEN 'Low'
+        WHEN salary <= 6000 THEN 'Medium'
+        ELSE 'High'
+    END AS salary_level,
+    COUNT(*) AS employee_count
+FROM EMPLOYEE
+GROUP BY salary_level
+ORDER BY employee_count DESC;
+
+
+-- Q1.10 VIEW
+-- (a) Create view dept_summary (including departments with 0 employees)
+CREATE OR REPLACE VIEW dept_summary AS
+SELECT
+    d.Dname,
+    COUNT(e.ssn) AS employee_count,
+    COALESCE(SUM(e.salary), 0) AS total_salary
+FROM DEPARTMENT d
+LEFT JOIN EMPLOYEE e ON e.Dno = d.Dnumber
+GROUP BY d.Dnumber, d.Dname;
+
+-- (b) Select from the view the departments that have more than 1 employee
+SELECT * FROM dept_summary WHERE employee_count > 1 ORDER BY Dname;
+
+-- (c) Give a raise to one employee with UPDATE, then select from the view again
+START TRANSACTION;
+UPDATE EMPLOYEE SET salary = salary + 500 WHERE ssn = '100000001';
+SELECT * FROM dept_summary ORDER BY Dname;
+ROLLBACK;
+
+-- The Engineering department's total_salary increased by 500.00 because a view stores the underlying SELECT query rather than static data and recomputes aggregates dynamically from current table rows.
+
+-- (d) Remove the view with DROP VIEW
+DROP VIEW dept_summary;
+
+
+-- Q1.11 JOIN + COALESCE
+SELECT
+    p.Pnumber,
+    p.Pname,
+    d.Dname AS department_name,
+    COUNT(w.essn) AS employee_count,
+    COALESCE(SUM(w.hours), 0) AS total_hours
+FROM PROJECT p
+JOIN DEPARTMENT d ON p.Dno = d.Dnumber
+LEFT JOIN WORKS_ON w ON w.Pno = p.Pnumber
+GROUP BY p.Pnumber, p.Pname, d.Dname
+ORDER BY total_hours DESC, p.Pnumber;
